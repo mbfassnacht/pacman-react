@@ -9,7 +9,7 @@ function App() {
     <div className="pacman-app">
       <GameProvider>
         <Header />
-        <Scene foodSize={60} border={20} topScoreBoard={100} />
+        <Scene />
       </GameProvider>
     </div>
   );

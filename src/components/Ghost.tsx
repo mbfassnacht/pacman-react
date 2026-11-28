@@ -1,17 +1,18 @@
 import React from "react";
 import styled from "styled-components";
-import { Position, ghostStartPosition } from "../types/position";
-import { DIRECTION, Direction } from "../types/direction";
-import { Character } from "../types/character";
-import { useGameContext } from "../context/GameContext";
-import { useInterval } from "../hooks/useInterval";
+import { Position } from "../types/position";
 import { COLOR } from "../types/color";
-import { GAME_STATUS } from "../types/gameStatus";
+import { CHARACTER_SIZE } from "../game/config";
 
 interface StyledGhostProps {
-  position: Position;
   color: string;
 }
+
+type GhostProps = {
+  position: Position;
+  color: COLOR;
+  isDead: boolean;
+};
 
 const GhostIcon = () => (
   <svg
@@ -38,132 +39,22 @@ const GhostIcon = () => (
   </svg>
 );
 
-const Ghost = (props: Character) => {
-  const { pacmanPosition, setGameStatus, gameStatus } = useGameContext();
-  const [position, setPosition] = React.useState<Position>(ghostStartPosition);
-  const [direction, setDirection] = React.useState<Direction>(DIRECTION.LEFT);
-  const [color, setColor] = React.useState<string>(props.color!);
-  const [changeDirectionWaitingTime, setChangeDirectionWaitingTime] =
-    React.useState(0);
-  useInterval(move, 100);
-
-  React.useEffect(() => {
-    document.addEventListener("restart-game", gameRestarted);
-    return () => document.removeEventListener("restart-game", gameRestarted);
-  }, []);
-
-  function gameRestarted() {
-    setColor(props.color);
-    setPosition(ghostStartPosition);
-  }
-
-  function move() {
-    if (gameStatus === GAME_STATUS.IN_PROGRESS) {
-      if (changeDirectionWaitingTime > 4) {
-        const movement = Math.floor(Math.random() * 4) + 0;
-        const arrayOfMovement: Direction[] = [
-          DIRECTION.LEFT,
-          DIRECTION.UP,
-          DIRECTION.DOWN,
-          DIRECTION.RIGHT,
-        ];
-        setDirection(arrayOfMovement[movement]);
-        setChangeDirectionWaitingTime(0);
-      } else {
-        setChangeDirectionWaitingTime((oldChangeDirectionWaitingTime) => {
-          return oldChangeDirectionWaitingTime + 1;
-        });
-      }
-
-      setPosition((oldPosition: Position) => {
-        const currentLeft = position.left;
-        const currentTop = position.top;
-        let newPosition: Position = { top: 0, left: 0 };
-
-        switch (direction) {
-          case DIRECTION.LEFT:
-            newPosition = {
-              top: currentTop,
-              left: Math.max(currentLeft - props.velocity, 0),
-            };
-            break;
-          case DIRECTION.UP:
-            newPosition = {
-              top: Math.max(currentTop - props.velocity, 0),
-              left: currentLeft,
-            };
-            break;
-          case DIRECTION.RIGHT:
-            newPosition = {
-              top: currentTop,
-              left: Math.min(
-                currentLeft + props.velocity,
-                window.innerWidth - props.border - props.size
-              ),
-            };
-            break;
-
-          default:
-            newPosition = {
-              top: Math.min(
-                currentTop + props.velocity,
-                window.innerHeight -
-                  props.size -
-                  props.border -
-                  props.topScoreBoard
-              ),
-              left: currentLeft,
-            };
-        }
-        if (
-          pacmanPosition.left > newPosition.left - props.size &&
-          pacmanPosition.left < newPosition.left + props.size &&
-          pacmanPosition.top > newPosition.top - props.size &&
-          pacmanPosition.top < newPosition.top + props.size
-        ) {
-          setGameStatus(GAME_STATUS.LOST);
-        }
-
-        return newPosition;
-      });
-    }
-    if (
-      gameStatus !== GAME_STATUS.PAUSED &&
-      gameStatus !== GAME_STATUS.IN_PROGRESS
-    ) {
-      setColor(COLOR.GHOST_DEAD);
-    }
-  }
-
-  return (
-    <StyledGhost color={color} position={position}>
-      <GhostIcon />
-    </StyledGhost>
-  );
-};
+const Ghost = ({ position, color, isDead }: GhostProps) => (
+  <StyledGhost
+    color={isDead ? COLOR.GHOST_DEAD : color}
+    style={{ top: position.top, left: position.left }}
+  >
+    <GhostIcon />
+  </StyledGhost>
+);
 
 const StyledGhost = styled.div<StyledGhostProps>`
-  width: 60px;
-  height: 63px;
+  width: ${CHARACTER_SIZE}px;
+  height: ${CHARACTER_SIZE + 3}px;
   position: absolute;
-  top: ${(props) => props.position.top}px;
-  left: ${(props) => props.position.left}px;
 
   svg {
-    fill: ${(props) => {
-      switch (props.color) {
-        case COLOR.RED:
-          return COLOR.RED;
-        case COLOR.BLUE:
-          return COLOR.BLUE;
-        case COLOR.ORANGE:
-          return COLOR.ORANGE;
-        case COLOR.GREEN:
-          return COLOR.GREEN;
-        default:
-          return COLOR.GHOST_DEAD;
-      }
-    }};
+    fill: ${(props) => props.color};
   }
 `;
 

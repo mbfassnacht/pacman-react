@@ -1,7 +1,8 @@
-import React, { useEffect, useRef } from "react";
+import { useEffect, useRef } from "react";
 
-export function useInterval(callback: Function, delay: number) {
-  const savedCallback: any = useRef();
+// Calls `callback` every `delay` ms. Pass `null` as the delay to pause it.
+export function useInterval(callback: () => void, delay: number | null) {
+  const savedCallback = useRef(callback);
 
   // Remember the latest callback.
   useEffect(() => {
@@ -10,12 +11,10 @@ export function useInterval(callback: Function, delay: number) {
 
   // Set up the interval.
   useEffect(() => {
-    function tick() {
-      savedCallback.current();
+    if (delay === null) {
+      return;
     }
-    if (delay !== null) {
-      let id = setInterval(tick, delay);
-      return () => clearInterval(id);
-    }
+    const id = setInterval(() => savedCallback.current(), delay);
+    return () => clearInterval(id);
   }, [delay]);
 }

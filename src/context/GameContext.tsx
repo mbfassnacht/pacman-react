@@ -1,104 +1,144 @@
-import { createContext, useContext, ReactNode, useState } from "react";
-import { Position, pacmanStartPosition } from "../types/position";
-import { GAME_STATUS, GameStatus } from "../types/gameStatus";
-import { DIFFICULTY, Difficulty } from "../types/difficulty";
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useReducer,
+  Dispatch,
+  ReactNode,
+} from "react";
+import { loadBestTimes, saveBestTimes } from "../game/bestTimes";
+import { HEADER_HEIGHT, SCENE_BORDER, TICK_MS } from "../game/config";
+import { Bounds, fitGrid } from "../game/logic";
+import {
+  GameAction,
+  GameState,
+  createGame,
+  gameReducer,
+} from "../game/reducer";
+import { useInterval } from "../hooks/useInterval";
+import { DIFFICULTY } from "../types/difficulty";
+import { DIRECTION, Direction } from "../types/direction";
+import { GAME_STATUS } from "../types/gameStatus";
 
-type GameContextType = {
-  foodAmount: number;
-  gameStatus: GameStatus;
-  pacmanPosition: Position;
-  points: number;
-  difficulty: Difficulty;
-  setFoodAmount: (foodAmount: number) => void;
-  setPacmanPosition: (position: Position) => void;
-  setPoints: (points: number) => void;
-  setDifficulty: (difficulty: Difficulty) => void;
-  setGameStatus: (gameStatus: GameStatus) => void;
-  restartGame: () => void;
-};
+const GameStateContext = createContext<GameState | null>(null);
+const GameDispatchContext = createContext<Dispatch<GameAction> | null>(null);
 
-const contextDefaultValues: GameContextType = {
-  foodAmount: 0,
-  gameStatus: GAME_STATUS.PAUSED,
-  pacmanPosition: { top: 0, left: 0 },
-  points: 0,
-  difficulty: DIFFICULTY.MEDIUM,
-  setFoodAmount: () => {},
-  setPacmanPosition: () => {},
-  setPoints: () => {},
-  setGameStatus: () => {},
-  restartGame: () => {},
-  setDifficulty: () => {},
-};
-
-const GameContext = createContext<GameContextType>(contextDefaultValues);
-
-export function useGameContext() {
-  return useContext(GameContext);
+export function useGameState(): GameState {
+  const state = useContext(GameStateContext);
+  if (state === null) {
+    throw new Error("useGameState must be used inside a GameProvider");
+  }
+  return state;
 }
+
+export function useGameDispatch(): Dispatch<GameAction> {
+  const dispatch = useContext(GameDispatchContext);
+  if (dispatch === null) {
+    throw new Error("useGameDispatch must be used inside a GameProvider");
+  }
+  return dispatch;
+}
+
+// Screen area in px that is currently available to the board.
+export function measureViewport(): Bounds {
+  return {
+    width: window.innerWidth - SCENE_BORDER,
+    height: window.innerHeight - SCENE_BORDER - HEADER_HEIGHT,
+  };
+}
+
+const DIRECTION_BY_KEY: Record<string, Direction> = {
+  arrowleft: DIRECTION.LEFT,
+  arrowup: DIRECTION.UP,
+  arrowright: DIRECTION.RIGHT,
+  arrowdown: DIRECTION.DOWN,
+  a: DIRECTION.LEFT,
+  w: DIRECTION.UP,
+  d: DIRECTION.RIGHT,
+  s: DIRECTION.DOWN,
+};
+
+const PAUSE_KEYS = [" ", "p", "escape"];
 
 type Props = {
   children: ReactNode;
 };
 
 export function GameProvider({ children }: Props) {
-  const [pacmanPosition, _setPacmanPosition] = useState<Position>(
-    contextDefaultValues.pacmanPosition
+  const [state, dispatch] = useReducer(gameReducer, undefined, () =>
+    createGame(
+      fitGrid(measureViewport()),
+      DIFFICULTY.MEDIUM,
+      GAME_STATUS.READY,
+      loadBestTimes()
+    )
   );
-  const [points, _setPoints] = useState<number>(contextDefaultValues.points);
-  const [foodAmount, _setFoodAmount] = useState<number>(
-    contextDefaultValues.foodAmount
+  const { status, bestTimes } = state;
+  const ghostCount = state.ghosts.length;
+
+  // The single game loop: every moving piece advances on the same tick.
+  useInterval(
+    () =>
+      dispatch({
+        type: "TICK",
+        rolls: Array.from({ length: ghostCount }, () => Math.random()),
+      }),
+    status === GAME_STATUS.IN_PROGRESS ? TICK_MS : null
   );
 
-  const [difficulty, _setDifficulty] = useState<Difficulty>(
-    contextDefaultValues.difficulty
+  useEffect(() => {
+    saveBestTimes(bestTimes);
+  }, [bestTimes]);
+
+  useEffect(() => {
+    const isRunning = status === GAME_STATUS.IN_PROGRESS;
+    // Outside a running game the keys belong to the menus (e.g. the
+    // difficulty select), so they are left alone.
+    if (!isRunning && status !== GAME_STATUS.PAUSED) {
+      return;
+    }
+
+    function handleKeyDown(e: KeyboardEvent) {
+      if (e.ctrlKey || e.metaKey || e.altKey) {
+        return;
+      }
+      const key = e.key.toLowerCase();
+      const direction = DIRECTION_BY_KEY[key];
+
+      if (PAUSE_KEYS.includes(key)) {
+        e.preventDefault();
+        if (!e.repeat) {
+          dispatch({ type: "TOGGLE_PAUSE" });
+        }
+      } else if (direction && isRunning) {
+        // Stop the arrow keys from scrolling the page.
+        e.preventDefault();
+        dispatch({ type: "SET_DIRECTION", direction });
+      }
+    }
+
+    document.addEventListener("keydown", handleKeyDown);
+    return () => document.removeEventListener("keydown", handleKeyDown);
+  }, [status]);
+
+  // Don't let the game run on while the tab is in the background.
+  useEffect(() => {
+    function handleVisibilityChange() {
+      if (document.hidden) {
+        dispatch({ type: "PAUSE" });
+      }
+    }
+
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+    return () =>
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+  }, []);
+
+  return (
+    <GameDispatchContext.Provider value={dispatch}>
+      <GameStateContext.Provider value={state}>
+        {children}
+      </GameStateContext.Provider>
+    </GameDispatchContext.Provider>
   );
-
-  const [gameStatus, _setGameStatus] = useState<GameStatus>(
-    contextDefaultValues.gameStatus
-  );
-
-  const setFoodAmount = (foodAmount: number) => {
-    _setFoodAmount(foodAmount);
-  };
-
-  const setGameStatus = (gameStatus: GameStatus) => {
-    _setGameStatus(gameStatus);
-  };
-
-  const setPacmanPosition = (pacmanPosition: Position) => {
-    _setPacmanPosition(pacmanPosition);
-  };
-  const setPoints = (points: number) => {
-    _setPoints(points);
-  };
-
-  const setDifficulty = (difficulty: Difficulty) => {
-    _setDifficulty(difficulty);
-  };
-
-  const restartGame = () => {
-    _setPoints(0);
-    _setGameStatus(GAME_STATUS.IN_PROGRESS);
-    _setPacmanPosition(pacmanStartPosition);
-
-    const event = new Event("restart-game");
-    document.dispatchEvent(event);
-  };
-
-  const value = {
-    foodAmount,
-    gameStatus,
-    pacmanPosition,
-    points,
-    difficulty,
-    restartGame,
-    setFoodAmount,
-    setGameStatus,
-    setPacmanPosition,
-    setPoints,
-    setDifficulty,
-  };
-
-  return <GameContext.Provider value={value}>{children}</GameContext.Provider>;
 }

@@ -5,15 +5,4 @@ export enum DIRECTION {
   DOWN = "down",
 }
 
-export type Direction =
-  | DIRECTION.LEFT
-  | DIRECTION.RIGHT
-  | DIRECTION.UP
-  | DIRECTION.DOWN;
-
-export enum ARROW {
-  LEFT = 37,
-  RIGHT = 39,
-  UP = 38,
-  DOWN = 40,
-}
+export type Direction = DIRECTION;
